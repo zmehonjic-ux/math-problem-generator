@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "math-problem-generator"
+version = "0.1.0"
+description = "Parameterized high-school math problem and step-by-step solution generator with Markdown and LaTeX export."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+
+[project.scripts]
+math-gen = "math_gen.cli:main"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
