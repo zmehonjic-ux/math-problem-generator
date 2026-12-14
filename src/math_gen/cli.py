@@ -1,51 +1,48 @@
-import argparse, random
+"""Command-line interface.
+
+Example:  math-gen --topic all --count 6 --seed 42 --solutions
+"""
+
+import argparse
+import random
 from pathlib import Path
-from .generators import generate_arithmetic_sequence, generate_linear_system, generate_quadratic
+
+from .generators import GENERATORS
 from .models import MathProblem
-
-GENERATORS = {
-    "quadratic": generate_quadratic,
-    "linear-system": generate_linear_system,
-    "sequence": generate_arithmetic_sequence,
-}
-
-
-def render_markdown(problems: list[MathProblem], solutions: bool) -> str:
-    out = ["# Practice Problem Set", ""]
-    for i, p in enumerate(problems, 1):
-        out += [f"## Problem {i} ({p.topic})", p.prompt_md]
-        if solutions:
-            out += ["", "**Solution:**"] + [f"- {s}" for s in p.steps_md]
-        out.append("")
-    return "\n".join(out).strip() + "\n"
-
-
-def render_latex(problems: list[MathProblem], solutions: bool) -> str:
-    out = [r"\documentclass[11pt]{article}", r"\usepackage{amsmath,amssymb}", r"\begin{document}", r"\begin{enumerate}"]
-    for p in problems:
-        out.append(f"  \\item {p.prompt_latex}")
-        if solutions:
-            out += [r"  \begin{align*}"] + [f"    & {s} \\\\" for s in p.steps_latex] + [r"  \end{align*}"]
-    return "\n".join(out + [r"\end{enumerate}", r"\end{document}", ""])
+from .render import render_latex, render_markdown
 
 
 def build_problem_set(topic: str, count: int, seed: int | None) -> list[MathProblem]:
-    rng = random.Random(seed)
-    keys = list(GENERATORS) if topic == "all" else [topic]
-    return [GENERATORS[keys[i % len(keys)]](rng) for i in range(count)]
+    """Generate `count` problems; with topic "all" the topics take turns."""
+    rng = random.Random(seed)  # the same seed always gives the same problem set
+    topics = list(GENERATORS) if topic == "all" else [topic]
+    return [GENERATORS[topics[i % len(topics)]](rng) for i in range(count)]
+
+
+def positive_int(text: str) -> int:
+    """argparse type: accept only whole numbers greater than zero."""
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be a whole number greater than 0")
+    return value
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--topic", choices=["quadratic", "linear-system", "sequence", "all"], default="all")
-    ap.add_argument("--count", type=int, default=5)
-    ap.add_argument("--seed", type=int, default=None)
-    ap.add_argument("--format", choices=["markdown", "latex"], default="markdown")
-    ap.add_argument("--solutions", action="store_true")
-    ap.add_argument("--output", type=Path, default=None)
-    args = ap.parse_args(argv)
-    probs = build_problem_set(args.topic, args.count, args.seed)
-    text = render_latex(probs, args.solutions) if args.format == "latex" else render_markdown(probs, args.solutions)
+    parser = argparse.ArgumentParser(
+        prog="math-gen",
+        description="Generate high-school math problems with step-by-step solutions.",
+    )
+    parser.add_argument("--topic", choices=[*GENERATORS, "all"], default="all")
+    parser.add_argument("--count", type=positive_int, default=5)
+    parser.add_argument("--seed", type=int, default=None, help="same seed = same problems")
+    parser.add_argument("--format", choices=["markdown", "latex"], default="markdown")
+    parser.add_argument("--solutions", action="store_true", help="add step-by-step solutions")
+    parser.add_argument("--output", type=Path, default=None, help="write to this file")
+    args = parser.parse_args(argv)
+
+    problems = build_problem_set(args.topic, args.count, args.seed)
+    render = render_latex if args.format == "latex" else render_markdown
+    text = render(problems, args.solutions)
     if args.output:
         args.output.write_text(text, encoding="utf-8")
     else:
